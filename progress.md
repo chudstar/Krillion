@@ -37,10 +37,29 @@ The next pass redraws left-facing shrimp/fish and two other marine companions fr
 
 ## Question bank expansion — 2026-12-11
 
-- Expanded the local playable bank to 388 prompts (seven original prompts plus 381 added categories).
-- The newest batch contributes 328 distinct categories; all 381 added categories contain 20–35 accepted answer entries each.
-- The bank contains 9,970 accepted answer entries. The game still serves seven rounds per dive and selects from the expanded bank dynamically.
+- Expanded the local playable bank to 1,004 prompts (seven original prompts plus 997 added categories).
+- The newest batch contributes 616 distinct categories; all 997 added categories contain 20–35 accepted answer entries each.
+- The bank contains 25,709 accepted answer entries. The game still serves seven rounds per dive and selects from the expanded bank dynamically.
 - Added an idempotent `scripts/expand_question_bank.py` generator and wired it into `scripts/make_bank.py` so bank regeneration preserves the complete expanded catalogue.
 - Updated README, Rust bank expectations, Node tests, and both bank/project audits for the expanded catalogue.
 - Verified: `npm test` (6/6), `npm run check:bank`, `npm run check`, and Python syntax validation pass.
 - Environment limitation: `npm run build` could not run because the `sharp` package is unavailable in this offline environment; `cargo test` could not run because Cargo/Rust are not installed here. These are unverified build steps, not passing checks.
+
+## December 11, 2026 — massive unpredictability expansion
+
+- Preserved the previous 1,004 prompts and added 11,758 derived spelling/letter/length/word-count challenge prompts for a total of 12,762 questions.
+- The resulting bank contains 431,641 accepted answer entries. Every added prompt has 20–35 accepted answers; the newest layer has 24–35.
+- Added `scripts/expand_unpredictable_bank.py` and `npm run bank:generate` for deterministic regeneration; the original 997 additions and the new generated layer are preserved in the generator chain.
+- Daily samples remain date-stable across players, but now select from all 12,762 categories. Practice dives use a unique run-ID seed so each new practice run receives a different seven-prompt selection and remains stable when resumed.
+- Cached the parsed question bank in each Rust function instance to avoid reparsing the large JSON file on every request.
+- Updated Node/Rust project audits and the README for the new bank size and selection behavior.
+
+
+## December 11, 2026 — 12,867-prompt unpredictability expansion
+
+- Preserved all 1,004 prompts from the previous archive and added 11,863 derived challenge prompts, for 12,867 total prompts and 435,364 accepted answer entries.
+- The 11,863 newest prompts each have 24–35 accepted answers; all added prompts in the complete bank have 20–35.
+- The newest layer derives objective letter, spelling, exact-length, and word-count challenges from the curated answer pools. These are additional playable prompt variants, not unrelated new subject areas.
+- Practice selection is seeded by each run ID, so separate practice runs receive different question sets while a resumed run stays consistent. The daily challenge remains date-stable and shared.
+- Updated README, Node tests, Rust test expectations, and both audits for the new bank size.
+- Validation in this environment: Node tests and project/bank audits pass. Rust compilation and the image-dependent site build remain unverified because Cargo/Rust and the `sharp` package are unavailable.

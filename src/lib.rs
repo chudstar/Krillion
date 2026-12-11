@@ -11,7 +11,7 @@ use libsql::{Builder, Connection, Database, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, env, fs, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::HashMap, env, fs, sync::{Arc, OnceLock as StdOnceLock}, time::{SystemTime, UNIX_EPOCH}};
 use tokio::sync::OnceCell;
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 use url::form_urlencoded;
@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS feedback (
 "#;
 
 static DATABASE: OnceCell<Arc<Database>> = OnceCell::const_new();
+static QUESTION_BANK: StdOnceLock<Result<Vec<Prompt>, String>> = StdOnceLock::new();
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +93,11 @@ pub struct Prompt {
     pub text: String,
     #[serde(default)]
     pub answers: Vec<Answer>,
+}
+
+#[derive(Deserialize)]
+struct QuestionBank {
+    prompts: Vec<Prompt>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -222,17 +228,33 @@ fn match_answer(input: &str, answers: &[Answer]) -> Option<MatchedAnswer> {
     Some(MatchedAnswer { answer: answers[first.1].clone(), correction: true })
 }
 
-fn sample_puzzle(date: &str) -> Result<Puzzle, String> {
-    let bank: Value = serde_json::from_str(include_str!("../data/question_bank.json")).map_err(|e| e.to_string())?;
-    let all: Vec<Prompt> = serde_json::from_value(bank.get("prompts").cloned().ok_or("Question bank is missing prompts")?)
-        .map_err(|e| e.to_string())?;
-    let mut prompts = all;
-    let category_count = prompts.len();
-    prompts.sort_by_key(|p| Sha256::digest(format!("{date}:{}", p.id).as_bytes()).to_vec());
-    prompts.truncate(ROUND_COUNT);
+fn question_bank() -> Result<&'static [Prompt], String> {
+    let parsed = QUESTION_BANK.get_or_init(|| {
+        let bank: QuestionBank = serde_json::from_str(include_str!("../data/question_bank.json"))
+            .map_err(|e| e.to_string())?;
+        Ok(bank.prompts)
+    });
+    match parsed {
+        Ok(prompts) => Ok(prompts.as_slice()),
+        Err(error) => Err(error.clone()),
+    }
+}
+
+// `seed` is the date for the shared daily puzzle and the unique run ID for
+// practice.  Ranking by SHA-256 keeps selection reproducible within a run,
+// without introducing a platform-specific random-number dependency.
+fn sample_puzzle(date: &str, seed: &str, practice: bool) -> Result<Puzzle, String> {
+    let all = question_bank()?;
+    let category_count = all.len();
+    let mut ranked: Vec<([u8; 32], &Prompt)> = all.iter()
+        .map(|prompt| (Sha256::digest(format!("{seed}:{}", prompt.id).as_bytes()).into(), prompt))
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    let prompts = ranked.into_iter().take(ROUND_COUNT).map(|(_, prompt)| (*prompt).clone()).collect();
+    let source_kind = if practice { "randomized practice" } else { "daily sample" };
     Ok(Puzzle {
         date: date.to_owned(), day_number: day_number(date),
-        source: format!("OpenKrillion expanded sample bank · {category_count} categories"),
+        source: format!("OpenKrillion {source_kind} bank · {category_count} categories"),
         prompts, sample: true,
     })
 }
@@ -300,12 +322,41 @@ async fn puzzle_for(conn: &Connection, date: &str) -> Result<Puzzle, String> {
     let mut rows = conn.query("SELECT content FROM puzzles WHERE date=?1", [date]).await.map_err(|e| e.to_string())?;
     if let Some(row) = rows.next().await.map_err(|e| e.to_string())? {
         let content = row.get::<String>(0).map_err(|e| e.to_string())?;
-        return serde_json::from_str(&content).map_err(|e| e.to_string());
+        let stored: Puzzle = serde_json::from_str(&content).map_err(|e| e.to_string())?;
+        // Upgrade an old local sample snapshot only when no daily run exists for
+        // that date.  This preserves any in-progress or completed daily dive.
+        if stored.sample {
+            let expected_source = format!("OpenKrillion daily sample bank · {} categories", question_bank()?.len());
+            if stored.source != expected_source {
+                let mut runs = conn.query("SELECT COUNT(*) FROM runs WHERE date=?1 AND mode='daily'", [date]).await.map_err(|e| e.to_string())?;
+                let has_runs = if let Some(row) = runs.next().await.map_err(|e| e.to_string())? {
+                    row.get::<i64>(0).map_err(|e| e.to_string())? > 0
+                } else { false };
+                if !has_runs {
+                    let refreshed = sample_puzzle(date, date, false)?;
+                    let refreshed_content = serde_json::to_string(&refreshed).map_err(|e| e.to_string())?;
+                    conn.execute(
+                        "UPDATE puzzles SET day_number=?1,source=?2,content=?3,updated_at=CURRENT_TIMESTAMP WHERE date=?4",
+                        libsql::params![refreshed.day_number, refreshed.source.as_str(), refreshed_content.as_str(), date],
+                    ).await.map_err(|e| e.to_string())?;
+                    return Ok(refreshed);
+                }
+            }
+        }
+        return Ok(stored);
     }
     if env::var("REFERENCE_SYNC").unwrap_or_default() == "true" && date == et_date() {
         if let Ok(puzzle) = sync_puzzle(conn, date).await { return Ok(puzzle); }
     }
-    sample_puzzle(date)
+    sample_puzzle(date, date, false)
+}
+
+async fn puzzle_for_run(conn: &Connection, run: &Run) -> Result<Puzzle, String> {
+    if run.mode == "practice" {
+        sample_puzzle(&run.date, &format!("practice:{}", run.id), true)
+    } else {
+        puzzle_for(conn, &run.date).await
+    }
 }
 
 async fn save_sample(conn: &Connection, puzzle: &Puzzle) -> Result<(), String> {
@@ -372,7 +423,7 @@ async fn sync_puzzle(conn: &Connection, date: &str) -> Result<Puzzle, String> {
 }
 
 async fn state(conn: &Connection, run: &Run) -> Result<Value, String> {
-    let puzzle = puzzle_for(conn, &run.date).await?;
+    let puzzle = puzzle_for_run(conn, run).await?;
     let mut rows = conn.query(
         "SELECT round,raw_answer,answer,tier,score FROM answers WHERE run_id=?1 ORDER BY round", [run.id.as_str()]
     ).await.map_err(|e| e.to_string())?;
@@ -473,7 +524,7 @@ async fn handle_api(
             return Ok(ApiResponse::fail("Dive not found on this browser.",404));
         };
         if !run.completed { return Ok(ApiResponse::fail("Finish your dive before opening the answer sheet.",403)); }
-        let puzzle = puzzle_for(&conn, &run.date).await?;
+        let puzzle = puzzle_for_run(&conn, &run).await?;
         let mut population_rows = conn.query(
             "SELECT r.id,COALESCE(SUM(a.score),0) AS score FROM runs r JOIN answers a ON a.run_id=r.id WHERE r.date=?1 AND r.mode='daily' AND r.completed=1 GROUP BY r.id",
             [run.date.as_str()],
@@ -539,8 +590,10 @@ async fn handle_api(
     if route == "/api/start" {
         let new_player = if player.is_empty() { Uuid::new_v4().to_string() } else { player.clone() };
         let mode = if data.get("practice").and_then(Value::as_bool) == Some(true) { "practice" } else { "daily" };
-        let puzzle = puzzle_for(&conn,&date).await?;
-        save_sample(&conn,&puzzle).await?;
+        if mode == "daily" {
+            let puzzle = puzzle_for(&conn, &date).await?;
+            save_sample(&conn, &puzzle).await?;
+        }
         let existing = if mode == "daily" {
             let mut rows = conn.query("SELECT id,player,date,mode,next_round,round_start,paused_at,completed,created_at FROM runs WHERE player=?1 AND date=?2 AND mode='daily'", libsql::params![new_player.as_str(),date.as_str()]).await.map_err(|e|e.to_string())?;
             if let Some(row)=rows.next().await.map_err(|e|e.to_string())? { Some(run_from_row(&row)?) } else { None }
@@ -591,7 +644,7 @@ async fn handle_api(
         if now_ms() < run.round_start.unwrap() && env::var("LOCAL_DEVELOPMENT").unwrap_or_default() != "true" {
             return Ok(ApiResponse::fail("The answer window has not opened yet.",409));
         }
-        let puzzle=puzzle_for(&conn,&run.date).await?;
+        let puzzle=puzzle_for_run(&conn,&run).await?;
         let prompt=puzzle.prompts.get(run.next_round as usize).ok_or("Round prompt not found")?;
         let raw=data.get("answer").and_then(Value::as_str).unwrap_or("").trim().chars().take(256).collect::<String>();
         let now=now_ms();
@@ -707,27 +760,35 @@ mod tests {
     #[test]
     fn normalization_aliases_and_typo_matching() {
         assert_eq!(normalize("São Tomé & Príncipe"),"saotomeandprincipe");
-        let p=sample_puzzle("2026-12-11").unwrap();
+        let p=sample_puzzle("2026-12-11", "2026-12-11", false).unwrap();
         assert_eq!(p.prompts.len(),7);
-        assert_eq!(p.source,"OpenKrillion expanded sample bank · 388 categories");
-        let potatoes: Value=serde_json::from_str(include_str!("../data/question_bank.json")).unwrap();
-        let ps:Vec<Prompt>=serde_json::from_value(potatoes["prompts"].clone()).unwrap();
+        assert!(p.source.contains("12867 categories"));
+        let ps=question_bank().unwrap();
         let answers=&ps.iter().find(|p|p.id=="p1").unwrap().answers;
         assert_eq!(match_answer("mashed",answers).unwrap().answer.answer,"Mashed potatoes");
         assert!(match_answer("xyz",answers).is_none());
     }
     #[test]
+    fn practice_selection_is_stable_per_run_and_changes_between_runs() {
+        let first = sample_puzzle("2026-12-11", "practice-run-one", true).unwrap();
+        let repeated = sample_puzzle("2026-12-11", "practice-run-one", true).unwrap();
+        let second = sample_puzzle("2026-12-11", "practice-run-two", true).unwrap();
+        let ids = |puzzle: &Puzzle| puzzle.prompts.iter().map(|p| p.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(ids(&first), ids(&repeated));
+        assert_ne!(ids(&first), ids(&second));
+    }
+
+    #[test]
     fn every_new_prompt_has_twenty_to_thirty_five_answers() {
-        let data:Value=serde_json::from_str(include_str!("../data/question_bank.json")).unwrap();
-        let prompts=data["prompts"].as_array().unwrap();
+        let prompts=question_bank().unwrap();
         let mut new_count=0;
-        for p in prompts {
-            if p.get("existing").and_then(Value::as_bool)==Some(true) { continue; }
+        for prompt in prompts {
+            if prompt.id.starts_with('p') { continue; }
             new_count+=1;
-            let count=p["answers"].as_array().unwrap().len();
-            assert!((20..=35).contains(&count),"{} has {count} answers",p["id"]);
+            let count=prompt.answers.len();
+            assert!((20..=35).contains(&count),"{} has {count} answers",prompt.id);
         }
-        assert_eq!(prompts.len(),388);
-        assert_eq!(new_count,381);
+        assert_eq!(prompts.len(),12867);
+        assert_eq!(new_count,12860);
     }
 }

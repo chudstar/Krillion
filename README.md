@@ -14,9 +14,10 @@ Seven prompts, 25 seconds each. Familiar answers float; rare answers descend. Th
 - Eleven Rust function entry points expose the existing `/api/*` route surface.
 - Production persistence uses Turso/libSQL, because Vercel function filesystems are not persistent. Local development can use a SQLite file.
 - The build generates static English/Chinese homepages, privacy/about pages, agent documents, sitemap, and robots file into `public/` for Vercel's CDN.
-- The question bank now has **388 prompts**: the seven original categories are preserved, the initial expansion added 53 categories, and the latest expansion contributes **328 more categories**. Each added category has **20–35 accepted answers**; the element-symbol and country-ending-letter originals remain smaller because their answer universes are naturally constrained. The bank contains **9,970 accepted answer entries** in total. The daily and practice picker rotates across the full 388-category pool while retaining seven rounds per dive.
+- The question bank now has **12,867 prompts**: the seven original categories and all **997** earlier additions remain intact, with **11,863 additional challenge prompts** layered on top. The expanded bank contains **435,364 accepted answer entries**. Every added prompt has **20–35 accepted answers**; the latest challenge layer uses 24–35. Most of the newest layer consists of objectively checkable variations (letter, spelling, name-length, and word-count challenges) derived from existing curated answer pools. These are additional playable prompts, not 11,863 unrelated subject areas; accepted answers reuse canonical names rather than inventing facts.
+- Daily sample selection is stable for everyone on a given date, and it draws seven prompts from the full 12,867-question bank. Practice mode now uses a distinct run ID as its deterministic random seed, so each new practice dive gets its own seven-question selection while a running dive remains stable when resumed. With a pool this large, daily repeats are very unlikely; the game still keeps the same seven-round format.
 
-The new bank's rarity tiers are editorial game-balancing estimates, not measured answer-frequency statistics. They are used only when the local sample bank is active. When reference synchronization is enabled and succeeds, the external daily puzzle and its original tier assignments remain authoritative.
+The bank's rarity tiers are editorial game-balancing estimates, not measured player-frequency statistics. They are used only when the local sample bank is active. When reference synchronization is enabled and succeeds, the external daily puzzle and its original tier assignments remain authoritative.
 
 ## Requirements
 
@@ -101,17 +102,27 @@ Copy `.env.example` as a guide; do not commit real secret values.
 
 The old Cloudflare Worker, D1, and R2 runtime is no longer used by this edition. Static assets are served directly by Vercel; persistent game data and cached puzzle snapshots live in Turso/libSQL.
 
+## Regenerate the local question bank
+
+The reproducible generator preserves the original and curated question sets, then rebuilds the derived challenge layer:
+
+```sh
+npm run bank:generate
+```
+
 ## Validation
 
 ```sh
 cargo test
 npm test
+npm run check
+npm run check:bank
 npm run build
 npm run check
 npm run check:bank
 ```
 
-The Rust unit tests cover New York daylight-saving resets, answer normalization/aliases/typo matching, the seven-prompt daily sample selection, and the 20–35 answer requirement for newly added categories. Node tests audit prompt counts, duplicate answers, tiers, static pages, and localized documents. Browser-specific audits remain available through `npm run test:browser`, `npm run test:audio`, `npm run test:mobile`, and `npm run test:art` when the local browser tooling is installed.
+The Rust unit tests cover New York daylight-saving resets, answer normalization/aliases/typo matching, seven-prompt daily selection, per-run randomized practice selection, and the 20–35 answer requirement for newly added categories. Node tests audit prompt counts, duplicate answers, tiers, static pages, and localized documents. Browser-specific audits remain available through `npm run test:browser`, `npm run test:audio`, `npm run test:mobile`, and `npm run test:art` when the local browser tooling is installed.
 
 ## Project scope
 

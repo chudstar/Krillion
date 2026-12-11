@@ -5,11 +5,14 @@ import { aiLinks } from '../src/docs.mjs';
 import { SITE } from '../src/config.mjs';
 
 const bank = JSON.parse(await readFile('data/question_bank.json', 'utf8'));
-assert.equal(bank.prompts.length, 388);
-assert.equal(bank.prompts.filter(p => p.id.startsWith('n')).length, 381);
-assert.equal(bank.prompts.filter(p => p.id.startsWith('n') && Number(p.id.slice(1)) >= 54).length, 328);
+assert.equal(bank.prompts.length, 12867);
+assert.equal(bank.prompts.filter(p => p.id.startsWith('n')).length, 12860);
+assert.equal(bank.prompts.filter(p => p.id.startsWith('n') && Number(p.id.slice(1)) >= 54 && Number(p.id.slice(1)) <= 381).length, 328);
+assert.equal(bank.prompts.filter(p => p.id.startsWith('n') && Number(p.id.slice(1)) >= 382 && Number(p.id.slice(1)) <= 997).length, 616);
+assert.equal(bank.prompts.filter(p => p.id.startsWith('n') && Number(p.id.slice(1)) >= 998).length, 11863);
 assert.ok(bank.prompts.filter(p => p.id.startsWith('n')).every(p => p.answers.length >= 20 && p.answers.length <= 35));
-for (let i = 1; i <= 381; i++) assert.ok(bank.prompts.some(p => p.id === `n${String(i).padStart(2, '0')}`));
+const questionIds = new Set(bank.prompts.map(prompt => prompt.id));
+for (let i = 1; i <= 12860; i++) assert.ok(questionIds.has(`n${String(i).padStart(2, '0')}`));
 const config = JSON.parse(await readFile('vercel.json', 'utf8'));
 assert.equal(config.outputDirectory, 'public');
 assert.ok(config.crons.some(job => job.path === '/api/cron/sync'));
@@ -47,4 +50,4 @@ for (const dir of ['src', 'public', 'scripts', 'tests', 'docs', 'migrations', 'a
 const docs = Object.keys(documents());
 assert.equal(docs.length, 4);
 assert.ok(SITE.origin.startsWith('https://'));
-console.log(JSON.stringify({ ok: true, staticPages: 4, documents: docs, vercel: true, rustApiBinaries: 11, prompts: bank.prompts.length }, null, 2));
+console.log(JSON.stringify({ ok: true, staticPages: 4, documents: docs, vercel: true, rustApiBinaries: 11, prompts: bank.prompts.length, answerEntries: bank.prompts.reduce((sum,p)=>sum+p.answers.length,0) }, null, 2));

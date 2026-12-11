@@ -247,3 +247,4 @@ for p in prompts:
 # Apply the larger curated question catalogue after rebuilding the 60-prompt base bank.
 import subprocess, sys
 subprocess.run([sys.executable, str(root / 'scripts' / 'expand_question_bank.py')], check=True)
+subprocess.run([sys.executable, str(root / 'scripts' / 'expand_huge_bank.py')], check=True)
