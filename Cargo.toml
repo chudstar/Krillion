@@ -1,0 +1,63 @@
+[package]
+name = "openkrillion"
+version = "2.0.0"
+edition = "2024"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+http-body-util = "0.1"
+http = "1"
+libsql = { version = "0.10", features = ["remote", "core"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+url = "2"
+vercel_runtime = "2.4.1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+strip = true
+
+[[bin]]
+name = "api_today"
+path = "api/today.rs"
+[[bin]]
+name = "api_health"
+path = "api/health.rs"
+[[bin]]
+name = "api_state"
+path = "api/state.rs"
+[[bin]]
+name = "api_review"
+path = "api/review.rs"
+[[bin]]
+name = "api_start"
+path = "api/start.rs"
+[[bin]]
+name = "api_pause"
+path = "api/pause.rs"
+[[bin]]
+name = "api_next"
+path = "api/next.rs"
+[[bin]]
+name = "api_answer"
+path = "api/answer.rs"
+[[bin]]
+name = "api_feedback"
+path = "api/feedback.rs"
+[[bin]]
+name = "api_admin_sync"
+path = "api/admin/sync.rs"
+[[bin]]
+name = "api_cron_sync"
+path = "api/cron/sync.rs"
