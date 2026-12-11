@@ -1,0 +1,12 @@
+.git
+node_modules
+target
+.vercel
+output
+private
+data/*.db
+data/*.db-*
+.env
+.env.local
+.env.production
+.dev.vars

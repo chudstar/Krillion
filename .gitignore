@@ -1,0 +1,11 @@
+node_modules/
+.vercel/
+target/
+.env*
+!.env.example
+.dev.vars*
+output/
+private/
+data/*.db
+data/*.db-*
+.DS_Store
