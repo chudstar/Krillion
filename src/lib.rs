@@ -3,6 +3,7 @@
 //! The browser client remains a static JavaScript app so its existing canvas,
 //! animation, audio, and accessibility behavior is unchanged. All server
 //! routes, answer matching, timing, ownership, scoring, and persistence live here.
+//! This should fix API issues
 
 use chrono::{DateTime, Days, NaiveDate, TimeZone, Utc};
 use chrono_tz::America::New_York;
@@ -467,6 +468,8 @@ async fn rate_limit(conn: &Connection, req_headers: &http::HeaderMap, player: &s
         Some(row) => row.get::<i64>(0).map_err(|e|e.to_string())?,
         None => 101,
     };
+    while rows.next().await.map_err(|e| e.to_string())?.is_some() {}
+    drop(rows);
     if count == 1 { conn.execute("DELETE FROM rate_limits WHERE window<?1", [window - 5]).await.map_err(|e|e.to_string())?; }
     Ok(count <= 100)
 }
@@ -725,12 +728,25 @@ fn run_from_row(row: &Row) -> Result<Run,String> {
 
 fn tier_score(tier: &str) -> Option<i64> { TIERS.iter().find(|(name,_)|*name==tier).map(|(_,score)|*score) }
 
+// Hrana streams live on the Turso side and are addressed by a baton.  When the
+// server no longer knows the baton it answers 404 "stream not found".  Nothing
+// had run on that stream, and every handler opens its own Connection (and so its
+// own stream), so one re-run of the handler on a fresh stream is safe.
+fn is_stale_stream(error: &str) -> bool {
+    error.to_ascii_lowercase().contains("stream not found")
+}
+
 pub async fn serve(req: Request, route: &'static str) -> Result<Response<ResponseBody>, Error> {
     let (parts, body) = req.into_parts();
     let method=parts.method.as_str().to_owned();
     let query=parts.uri.query().map(str::to_owned);
     let raw_body=match body.collect().await { Ok(collected)=>collected.to_bytes().to_vec(), Err(_)=>Vec::new() };
-    let outcome=handle_api(route,&method,query.as_deref(),&parts.headers,&raw_body).await;
+    let mut outcome=handle_api(route,&method,query.as_deref(),&parts.headers,&raw_body).await;
+    let stale=matches!(&outcome, Err(error) if is_stale_stream(error));
+    if stale {
+        eprintln!("OpenKrillion retrying once on a fresh libSQL stream");
+        outcome=handle_api(route,&method,query.as_deref(),&parts.headers,&raw_body).await;
+    }
     let api_response=match outcome {
         Ok(response)=>response,
         Err(error)=>{ eprintln!("OpenKrillion API failure: {error}"); ApiResponse::fail("The signal is temporarily lost. Please retry.",503) },
