@@ -5,14 +5,27 @@ import { aiLinks } from '../src/docs.mjs';
 import { SITE } from '../src/config.mjs';
 
 const bank = JSON.parse(await readFile('data/question_bank.json', 'utf8'));
-assert.equal(bank.prompts.length, 12867);
-assert.equal(bank.prompts.filter(p => p.id.startsWith('n')).length, 12860);
-assert.equal(bank.prompts.filter(p => p.id.startsWith('n') && Number(p.id.slice(1)) >= 54 && Number(p.id.slice(1)) <= 381).length, 328);
-assert.equal(bank.prompts.filter(p => p.id.startsWith('n') && Number(p.id.slice(1)) >= 382 && Number(p.id.slice(1)) <= 997).length, 616);
-assert.equal(bank.prompts.filter(p => p.id.startsWith('n') && Number(p.id.slice(1)) >= 998).length, 11863);
-assert.ok(bank.prompts.filter(p => p.id.startsWith('n')).every(p => p.answers.length >= 20 && p.answers.length <= 35));
+const added = bank.prompts.filter(p => p.id.startsWith('n'));
 const questionIds = new Set(bank.prompts.map(prompt => prompt.id));
-for (let i = 1; i <= 12860; i++) assert.ok(questionIds.has(`n${String(i).padStart(2, '0')}`));
+const maxId = added.length;
+assert.ok(bank.prompts.length >= 15887);
+assert.equal(bank.prompts.filter(p => p.id.startsWith('p')).length, 7);
+assert.equal(added.length, bank.prompts.length - 7);
+assert.equal(added.filter(p => Number(p.id.slice(1)) >= 54 && Number(p.id.slice(1)) <= 381).length, 328);
+assert.equal(added.filter(p => Number(p.id.slice(1)) >= 382 && Number(p.id.slice(1)) <= 997).length, 616);
+assert.equal(added.filter(p => Number(p.id.slice(1)) >= 998 && Number(p.id.slice(1)) <= 1013).length, 16);
+assert.ok(added.filter(p => Number(p.id.slice(1)) >= 1014).length > 11863);
+for (let i = 1; i <= maxId; i++) assert.ok(questionIds.has(`n${String(i).padStart(2, '0')}`));
+assert.ok(added.every(p => p.answers.length >= 20 && p.answers.length <= 35));
+for (const prompt of bank.prompts) {
+  const canonical = prompt.answers.map(a => a.answer.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, ''));
+  assert.equal(new Set(canonical).size, canonical.length, `duplicate answers in ${prompt.id}`);
+  assert.ok(prompt.answers.length <= (prompt.id.startsWith('p') ? 55 : 35), `too many answers in ${prompt.id}`);
+}
+const answerEntries = bank.prompts.reduce((sum, p) => sum + p.answers.length, 0);
+const aliasEntries = bank.prompts.reduce((sum, p) => sum + p.answers.reduce((n, a) => n + (a.aliases?.length || 0), 0), 0);
+assert.ok(answerEntries >= 533000);
+assert.ok(aliasEntries >= 1400);
 const config = JSON.parse(await readFile('vercel.json', 'utf8'));
 assert.equal(config.outputDirectory, 'public');
 assert.ok(config.crons.some(job => job.path === '/api/cron/sync'));
@@ -20,6 +33,9 @@ const cargo = await readFile('Cargo.toml', 'utf8');
 assert.equal((cargo.match(/^\[\[bin\]\]/gm) || []).length, 11);
 assert.ok(cargo.includes('vercel_runtime'));
 assert.ok(cargo.includes('libsql'));
+assert.ok(cargo.includes('lto = false'));
+assert.ok(cargo.includes('codegen-units = 16'));
+assert.ok(cargo.includes('opt-level = 1'));
 assert.ok((await readFile('src/lib.rs', 'utf8')).includes('route == "/api/cron/sync"')); 
 assert.equal((await readFile('src/lib.rs', 'utf8')).includes('wrangler'), false);
 for (const path of ['public/index.html', 'public/zh.html', 'public/privacy/index.html', 'public/about/index.html', 'public/robots.txt', 'public/sitemap.xml']) {
@@ -50,4 +66,4 @@ for (const dir of ['src', 'public', 'scripts', 'tests', 'docs', 'migrations', 'a
 const docs = Object.keys(documents());
 assert.equal(docs.length, 4);
 assert.ok(SITE.origin.startsWith('https://'));
-console.log(JSON.stringify({ ok: true, staticPages: 4, documents: docs, vercel: true, rustApiBinaries: 11, prompts: bank.prompts.length, answerEntries: bank.prompts.reduce((sum,p)=>sum+p.answers.length,0) }, null, 2));
+console.log(JSON.stringify({ ok: true, staticPages: 4, documents: docs, vercel: true, rustApiBinaries: 11, prompts: bank.prompts.length, answerEntries, aliases: aliasEntries }, null, 2));

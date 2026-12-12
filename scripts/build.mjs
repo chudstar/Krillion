@@ -44,7 +44,7 @@ for(const[path,body]of Object.entries(documents())){
 }
 await writeFile('public/robots.txt','User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://openkrillion.com/sitemap.xml\n');
 await writeFile('public/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://openkrillion.com/</loc></url><url><loc>https://openkrillion.com/about</loc></url><url><loc>https://openkrillion.com/privacy</loc></url></urlset>\n');
-console.log('Generated Vercel static routes, localized homepage and public agent documents.');
+console.log('Generated Vercel static routes, localized homepage and public agent documents. Static build complete; Vercel now compiles the Rust API functions.');
 
 if(process.env.BING_VERIFY){
   const verification=process.env.BING_VERIFY.replace(/[^a-zA-Z0-9]/g,'');

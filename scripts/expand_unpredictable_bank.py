@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BANK = ROOT / "data" / "question_bank.json"
-START_ID = 998
+START_ID = 1014
 
 TIERS = ["plankton", "tooclever", "schooler", "rare", "deepcut", "krillion"]
 WEIGHTS = [0.16, 0.16, 0.20, 0.20, 0.16, 0.12]
@@ -112,6 +112,24 @@ POOLS = [
     ("art", "artistic or architectural name", lambda t: has_word(t, *[
         "art", "artist", "painter", "sculptor", "architecture", "architect", "painting", "museum", "design", "photography"
     ])),
+    ("instrument", "musical or scientific instrument", lambda t: has_word(t, "instrument")),
+    ("language", "language name", lambda t: has_word(t, "language")),
+    ("constellation", "constellation", lambda t: has_word(t, "constellation")),
+    ("river", "river or waterway", lambda t: has_word(t, "river", "waterway")),
+    ("mineral", "gemstone or mineral", lambda t: has_word(t, "gemstone", "mineral")),
+    ("tabletop", "tabletop game", lambda t: has_word(t, "board game", "card game")),
+    ("myth", "mythological figure or deity", lambda t: has_word(t, "mythological", "deity")),
+    ("theater", "playwright or theater figure", lambda t: has_word(t, "playwright")),
+    ("ancient-city", "ancient city", lambda t: has_word(t, "ancient city")),
+    ("volcano", "volcano or volcanic mountain", lambda t: has_word(t, "volcano", "volcanic mountain")),
+    ("bridge", "famous bridge", lambda t: has_word(t, "bridge")),
+    ("cloud", "cloud type", lambda t: has_word(t, "cloud")),
+    ("chemistry", "chemical compound", lambda t: has_word(t, "chemical compound")),
+    ("space", "space telescope, observatory, or mission", lambda t: has_word(t, "space telescope", "space observatory", "space exploration mission")),
+    ("ship", "historic ship", lambda t: has_word(t, "historic ship")),
+    ("battle", "famous battle", lambda t: has_word(t, "famous battle")),
+    ("archaeology", "archaeological site", lambda t: has_word(t, "archaeological site")),
+    ("textile", "fabric or textile", lambda t: has_word(t, "fabric", "textile")),
 ]
 
 def make_pool(prompts: list[dict], selector) -> list[str]:

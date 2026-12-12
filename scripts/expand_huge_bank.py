@@ -801,7 +801,8 @@ for prompt in added_prompts:
 for prompt in prompts:
     answer_keys = [norm(item['answer']) for item in prompt['answers']]
     assert len(answer_keys) == len(set(answer_keys)), f'duplicate answers in {prompt['id']}'
-    assert 1 <= len(prompt['answers']) <= 35, (prompt['id'], len(prompt['answers']))
+    maximum = 55 if prompt['id'].startswith('p') else 35
+    assert 1 <= len(prompt['answers']) <= maximum, (prompt['id'], len(prompt['answers']), maximum)
 
 bank['version'] = 2
 bank['tier_note'] = 'Rarity tiers for the expanded sample bank are editorial game-balancing estimates, not measured player-frequency statistics.'

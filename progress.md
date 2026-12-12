@@ -63,3 +63,14 @@ The next pass redraws left-facing shrimp/fish and two other marine companions fr
 - Practice selection is seeded by each run ID, so separate practice runs receive different question sets while a resumed run stays consistent. The daily challenge remains date-stable and shared.
 - Updated README, Node tests, Rust test expectations, and both audits for the new bank size.
 - Validation in this environment: Node tests and project/bank audits pass. Rust compilation and the image-dependent site build remain unverified because Cargo/Rust and the `sharp` package are unavailable.
+
+
+## December 11, 2026 — Vercel cold-build and answer-bank expansion
+
+- The supplied Vercel log ended after the npm static build generated its routes and public documents. That is the handoff point before Vercel compiles the eleven Rust function binaries. The Cargo release profile was changed from `lto = "thin"`, `codegen-units = 1`, `opt-level = 3` to `lto = false`, `codegen-units = 16`, `opt-level = 1` to remove an expensive LTO link pass and allow more parallel code generation. The build script now prints an explicit handoff message. A fresh Vercel deployment is still required to confirm the remote build completes.
+- Expanded the bank from 12,867 to **15,887 prompts**, with **533,549 canonical answer entries** and **1,502 unambiguous accepted aliases**. Preserved the 7 original questions and 997 earlier curated additions; added 16 more curated seed questions and regenerated 14,867 challenge questions from broader subject pools.
+- Expanded original answer pools where additional valid answers existed. Added a deterministic `scripts/expand_next_bank.py` stage and `scripts/enrich_answers.py`; `npm run bank:generate` now rebuilds all layers idempotently.
+- Reviewed the existing server-side typo matcher and browser correction flow. The one-edit example `albrrt Einstein` resolves to `Albert Einstein` under the existing edit-distance allowance; the matching algorithm and existing confirmation UX were not changed. Added a Rust regression assertion for this exact example.
+- Verified in this environment: `npm test` (7/7), `npm run check:bank`, `npm run check`, and the deterministic bank generator. Rust compilation / `cargo test` and a fresh Vercel deployment could not be run here because the Rust toolchain is not installed and Vercel credentials/build infrastructure are unavailable.
+
+- Tightened the release profile to `opt-level = 1` as the API work is mainly database/network I/O; this reduces optimization work further while retaining basic production optimization. The Vercel-side Rust build is still unverified because this workspace has no Rust toolchain or Vercel credentials.

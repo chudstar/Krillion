@@ -760,13 +760,19 @@ mod tests {
     #[test]
     fn normalization_aliases_and_typo_matching() {
         assert_eq!(normalize("São Tomé & Príncipe"),"saotomeandprincipe");
+        let ps=question_bank().unwrap();
         let p=sample_puzzle("2026-12-11", "2026-12-11", false).unwrap();
         assert_eq!(p.prompts.len(),7);
-        assert!(p.source.contains("12867 categories"));
-        let ps=question_bank().unwrap();
-        let answers=&ps.iter().find(|p|p.id=="p1").unwrap().answers;
-        assert_eq!(match_answer("mashed",answers).unwrap().answer.answer,"Mashed potatoes");
-        assert!(match_answer("xyz",answers).is_none());
+        assert!(p.source.contains(&format!("{} categories", ps.len())));
+        let potatoes=&ps.iter().find(|p|p.id=="p1").unwrap().answers;
+        assert_eq!(match_answer("mashed",potatoes).unwrap().answer.answer,"Mashed potatoes");
+        assert!(match_answer("xyz",potatoes).is_none());
+
+        // The requested close misspelling must resolve to the canonical answer.
+        let scientists=&ps.iter().find(|p|p.id=="n35").unwrap().answers;
+        let corrected=match_answer("albrrt Einstein",scientists).unwrap();
+        assert_eq!(corrected.answer.answer,"Albert Einstein");
+        assert!(corrected.correction);
     }
     #[test]
     fn practice_selection_is_stable_per_run_and_changes_between_runs() {
@@ -788,7 +794,7 @@ mod tests {
             let count=prompt.answers.len();
             assert!((20..=35).contains(&count),"{} has {count} answers",prompt.id);
         }
-        assert_eq!(prompts.len(),12867);
-        assert_eq!(new_count,12860);
+        assert!(prompts.len() >= 15887);
+        assert_eq!(new_count, prompts.len() - 7);
     }
 }

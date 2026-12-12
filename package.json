@@ -16,7 +16,7 @@
     "test:audio": "node scripts/audio-audit.mjs",
     "test:mobile": "node scripts/mobile-flow-audit.mjs",
     "test:art": "node scripts/art-audit.mjs",
-    "bank:generate": "python3 scripts/expand_huge_bank.py && python3 scripts/expand_unpredictable_bank.py"
+    "bank:generate": "python3 scripts/expand_huge_bank.py && python3 scripts/expand_next_bank.py && python3 scripts/expand_unpredictable_bank.py && python3 scripts/enrich_answers.py"
   },
   "devDependencies": {
     "playwright": "^1.58.0"
